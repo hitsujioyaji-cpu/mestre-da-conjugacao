@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mestre da Conjugação</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#006600">
+    <link rel="icon" type="image/png" href="icons/pt-icon-192.png">
+    <link rel="apple-touch-icon" href="icons/pt-icon-192.png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #006600;
+            color: #1f2937;
+        }
+        /* Portuguese flag behind everything: green 2/5, red 3/5, always fills the window */
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            background: linear-gradient(to right, #006600 0 40%, #ff0000 40% 100%);
+        }
+        .flag-card {
+            border: 4px solid #ffe000; /* armillary-sphere yellow */
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+        }
+        /* !important: Tailwind's runtime styles load after this block and would otherwise win */
+        .input-error {
+            border-color: #ef4444 !important;
+            background-color: #fef2f2 !important;
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35) !important;
+        }
+        .input-success {
+            border-color: #10b981 !important;
+            background-color: #ecfdf5 !important;
+            color: #065f46;
+        }
+        .shake { animation: shake 0.35s; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        .input-disabled {
+            background-color: #e5e7eb;
+            color: #9ca3af;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="flag-card bg-white p-8 rounded-xl w-full max-w-4xl relative">
+        <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
+            <h1 class="text-3xl font-bold text-blue-600">Mestre da Conjugação</h1>
+            <div class="flex flex-wrap gap-x-4 gap-y-2 items-center">
+                <button id="btn-review" class="hidden whitespace-nowrap text-sm bg-purple-100 text-purple-700 px-3 py-1 rounded-full font-bold hover:bg-purple-200 transition-colors">Rever erros (0)</button>
+                <span class="whitespace-nowrap text-gray-600 font-medium">Pontuação: <span id="score" class="text-blue-600 font-bold">0</span></span>
+                <span class="whitespace-nowrap text-gray-600 font-medium">Sequência: <span id="streak" class="text-green-500 font-bold">0</span></span>
+            </div>
+        </div>
+
+        <div class="mb-8 text-center bg-gray-50 p-6 rounded-lg border border-gray-100">
+            <h2 class="text-gray-500 uppercase tracking-wide text-sm font-semibold mb-1">Conjuga:</h2>
+            <div class="text-5xl font-bold text-gray-800 mb-2" id="current-verb">A carregar...</div>
+            <div class="text-lg text-gray-500 italic mb-4" id="verb-meaning"></div>
+            
+            <div class="flex justify-center space-x-4 mt-4">
+                <select id="tense-selector" class="block w-48 pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md bg-white border">
+                    <option value="random">Tempo aleatório</option>
+                    <option disabled>──────────</option>
+                    <optgroup label="Indicativo">
+                        <option value="presente">Presente</option>
+                        <option value="preterito-perfeito">Pretérito Perfeito</option>
+                        <option value="preterito-imperfeito">Pretérito Imperfeito</option>
+                        <option value="preterito-mais-que-perfeito">Pretérito Mais-que-perfeito</option>
+                        <option value="futuro">Futuro</option>
+                    </optgroup>
+                    <optgroup label="Condicional">
+                        <option value="condicional">Condicional</option>
+                    </optgroup>
+                    <optgroup label="Conjuntivo">
+                        <option value="conjuntivo-presente">Presente (Conjuntivo)</option>
+                        <option value="conjuntivo-imperfeito">Imperfeito (Conjuntivo)</option>
+                        <option value="conjuntivo-futuro">Futuro (Conjuntivo)</option>
+                    </optgroup>
+                    <optgroup label="Imperativo">
+                        <option value="imperativo-afirmativo">Imperativo Afirmativo</option>
+                        <option value="imperativo-negativo">Imperativo Negativo (Não...)</option>
+                    </optgroup>
+                    <optgroup label="Infinitivo">
+                        <option value="infinitivo-pessoal">Infinitivo Pessoal</option>
+                    </optgroup>
+                </select>
+                <div class="bg-blue-100 text-blue-800 px-4 py-2 rounded-md font-medium" id="current-tense-display">
+                    Tempo
+                </div>
+            </div>
+        </div>
+
+        <!-- Singular in the left column, plural in the right (column flow on wide screens) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 md:grid-rows-3 md:grid-flow-col gap-x-12 gap-y-6 mb-8">
+            <!-- Eu -->
+            <div class="flex flex-col">
+                <label for="input-eu" class="text-sm font-medium text-gray-700 mb-1">Eu</label>
+                <div class="relative">
+                    <input type="text" id="input-eu" data-pronoun="eu" class="conjugation-input block w-full pl-3 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-lg transition-colors duration-200" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </div>
+            </div>
+
+            <!-- Tu -->
+            <div class="flex flex-col">
+                <label for="input-tu" class="text-sm font-medium text-gray-700 mb-1">Tu</label>
+                <div class="relative">
+                    <input type="text" id="input-tu" data-pronoun="tu" class="conjugation-input block w-full pl-3 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-lg transition-colors duration-200" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </div>
+            </div>
+
+            <!-- Ele/Ela/Você -->
+            <div class="flex flex-col">
+                <label for="input-ele" class="text-sm font-medium text-gray-700 mb-1">Ele/Ela/Você</label>
+                <div class="relative">
+                    <input type="text" id="input-ele" data-pronoun="ele" class="conjugation-input block w-full pl-3 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-lg transition-colors duration-200" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </div>
+            </div>
+
+            <!-- Nós -->
+            <div class="flex flex-col">
+                <label for="input-nos" class="text-sm font-medium text-gray-700 mb-1">Nós</label>
+                <div class="relative">
+                    <input type="text" id="input-nos" data-pronoun="nos" class="conjugation-input block w-full pl-3 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-lg transition-colors duration-200" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </div>
+            </div>
+
+            <!-- Vós -->
+            <div class="flex flex-col">
+                <label for="input-vos" class="text-sm font-medium text-gray-700 mb-1">Vós</label>
+                <div class="relative">
+                    <input type="text" id="input-vos" data-pronoun="vos" class="conjugation-input block w-full pl-3 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-lg transition-colors duration-200" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </div>
+            </div>
+
+            <!-- Eles/Elas/Vocês -->
+            <div class="flex flex-col">
+                <label for="input-eles" class="text-sm font-medium text-gray-700 mb-1">Eles/Elas/Vocês</label>
+                <div class="relative">
+                    <input type="text" id="input-eles" data-pronoun="eles" class="conjugation-input block w-full pl-3 pr-10 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-lg transition-colors duration-200" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                </div>
+            </div>
+
+        </div>
+
+        <div class="flex justify-between items-center mt-6">
+            <button id="btn-show-answers" class="text-gray-500 hover:text-gray-700 font-medium px-4 py-2 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-gray-300">
+                Mostrar respostas
+            </button>
+            <button id="btn-check" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 text-lg">
+                Verificar respostas
+            </button>
+            <button id="btn-next" class="hidden bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 text-lg">
+                Próximo verbo ➔
+            </button>
+        </div>
+        
+        <div id="feedback-message" class="mt-4 text-center font-medium h-6 text-lg"></div>
+
+        <!-- Keyboard helper -->
+        <div class="mt-8 text-center text-sm text-gray-400">
+            Dica: carrega em <kbd class="bg-gray-100 border border-gray-200 rounded px-1 text-gray-600">Enter</kbd> ou <kbd class="bg-gray-100 border border-gray-200 rounded px-1 text-gray-600">Tab</kbd> depois de cada resposta para a verificar &mdash; tens 3 tentativas por campo.
+        </div>
+    </div>
+
+    <script>
+        const verbData = {
+            "ser": {
+                meaning: "to be (permanent)",
+                "presente": { eu: "sou", tu: "és", ele: "é", nos: "somos", vos: "sois", eles: "são" },
+                "preterito-perfeito": { eu: "fui", tu: "foste", ele: "foi", nos: "fomos", vos: "fostes", eles: "foram" },
+                "preterito-imperfeito": { eu: "era", tu: "eras", ele: "era", nos: "éramos", vos: "éreis", eles: "eram" },
+                "preterito-mais-que-perfeito": { eu: "fora", tu: "foras", ele: "fora", nos: "fôramos", vos: "fôreis", eles: "foram" },
+                "futuro": { eu: "serei", tu: "serás", ele: "será", nos: "seremos", vos: "sereis", eles: "serão" },
+                "condicional": { eu: "seria", tu: "serias", ele: "seria", nos: "seríamos", vos: "seríeis", eles: "seriam" },
+                "conjuntivo-presente": { eu: "seja", tu: "sejas", ele: "seja", nos: "sejamos", vos: "sejais", eles: "sejam" },
+                "conjuntivo-imperfeito": { eu: "fosse", tu: "fosses", ele: "fosse", nos: "fôssemos", vos: "fôsseis", eles: "fossem" },
+                "conjuntivo-futuro": { eu: "for", tu: "fores", ele: "for", nos: "formos", vos: "fordes", eles: "forem" },
+                "imperativo-afirmativo": { eu: "-", tu: "sê", ele: "seja", nos: "sejamos", vos: "sede", eles: "sejam" },
+                "imperativo-negativo": { eu: "-", tu: "sejas", ele: "seja", nos: "sejamos", vos: "sejais", eles: "sejam" },
+                "infinitivo-pessoal": { eu: "ser", tu: "seres", ele: "ser", nos: "sermos", vos: "serdes", eles: "serem" }
+            },
+            "estar": {
+                meaning: "to be (temporary)",
+                "presente": { eu: "estou", tu: "estás", ele: "está", nos: "estamos", vos: "estais", eles: "estão" },
+                "preterito-perfeito": { eu: "estive", tu: "estiveste", ele: "esteve", nos: "estivemos", vos: "estivestes", eles: "estiveram" },
+                "preterito-imperfeito": { eu: "estava", tu: "estavas", ele: "estava", nos: "estávamos", vos: "estáveis", eles: "estavam" },
+                "preterito-mais-que-perfeito": { eu: "estivera", tu: "estiveras", ele: "estivera", nos: "estivéramos", vos: "estivéreis", eles: "estiveram" },
+                "futuro": { eu: "estarei", tu: "estarás", ele: "estará", nos: "estaremos", vos: "estareis", eles: "estarão" },
+                "condicional": { eu: "estaria", tu: "estarias", ele: "estaria", nos: "estaríamos", vos: "estaríeis", eles: "estariam" },
+                "conjuntivo-presente": { eu: "esteja", tu: "estejas", ele: "esteja", nos: "estejamos", vos: "estejais", eles: "estejam" },
+                "conjuntivo-imperfeito": { eu: "estivesse", tu: "estivesses", ele: "estivesse", nos: "estivéssemos", vos: "estivésseis", eles: "estivessem" },
+                "conjuntivo-futuro": { eu: "estiver", tu: "estiveres", ele: "estiver", nos: "estivermos", vos: "estiverdes", eles: "estiverem" },
+                "imperativo-afirmativo": { eu: "-", tu: "está", ele: "esteja", nos: "estejamos", vos: "estai", eles: "estejam" },
+                "imperativo-negativo": { eu: "-", tu: "estejas", ele: "esteja", nos: "estejamos", vos: "estejais", eles: "estejam" },
+                "infinitivo-pessoal": { eu: "estar", tu: "estares", ele: "estar", nos: "estarmos", vos: "estardes", eles: "estarem" }
+            },
+            "ir": {
+                meaning: "to go",
+                "presente": { eu: "vou", tu: "vais", ele: "vai", nos: "vamos", vos: "ides", eles: "vão" },
+                "preterito-perfeito": { eu: "fui", tu: "foste", ele: "foi", nos: "fomos", vos: "fostes", eles: "foram" },
+                "preterito-imperfeito": { eu: "ia", tu: "ias", ele: "ia", nos: "íamos", vos: "íeis", eles: "iam" },
+                "preterito-mais-que-perfeito": { eu: "fora", tu: "foras", ele: "fora", nos: "fôramos", vos: "fôreis", eles: "foram" },
+                "futuro": { eu: "irei", tu: "irás", ele: "irá", nos: "iremos", vos: "ireis", eles: "irão" },
+                "condicional": { eu: "iria", tu: "irias", ele: "iria", nos: "iríamos", vos: "iríeis", eles: "iriam" },
+                "conjuntivo-presente": { eu: "vá", tu: "vás", ele: "vá", nos: "vamos", vos: "vades", eles: "vão" },
+                "conjuntivo-imperfeito": { eu: "fosse", tu: "fosses", ele: "fosse", nos: "fôssemos", vos: "fôsseis", eles: "fossem" },
+                "conjuntivo-futuro": { eu: "for", tu: "fores", ele: "for", nos: "formos", vos: "fordes", eles: "forem" },
+                "imperativo-afirmativo": { eu: "-", tu: "vai", ele: "vá", nos: "vamos", vos: "ide", eles: "vão" },
+                "imperativo-negativo": { eu: "-", tu: "vás", ele: "vá", nos: "vamos", vos: "vades", eles: "vão" },
+                "infinitivo-pessoal": { eu: "ir", tu: "ires", ele: "ir", nos: "irmos", vos: "irdes", eles: "irem" }
+            },
+            "ter": {
+                meaning: "to have",
+                "presente": { eu: "tenho", tu: "tens", ele: "tem", nos: "temos", vos: "tendes", eles: "têm" },
+                "preterito-perfeito": { eu: "tive", tu: "tiveste", ele: "teve", nos: "tivemos", vos: "tivestes", eles: "tiveram" },
+                "preterito-imperfeito": { eu: "tinha", tu: "tinhas", ele: "tinha", nos: "tínhamos", vos: "tínheis", eles: "tinham" },
+                "preterito-mais-que-perfeito": { eu: "tivera", tu: "tiveras", ele: "tivera", nos: "tivéramos", vos: "tivéreis", eles: "tiveram" },
+                "futuro": { eu: "terei", tu: "terás", ele: "terá", nos: "teremos", vos: "tereis", eles: "terão" },
+                "condicional": { eu: "teria", tu: "terias", ele: "teria", nos: "teríamos", vos: "teríeis", eles: "teriam" },
+                "conjuntivo-presente": { eu: "tenha", tu: "tenhas", ele: "tenha", nos: "tenhamos", vos: "tenhais", eles: "tenham" },
+                "conjuntivo-imperfeito": { eu: "tivesse", tu: "tivesses", ele: "tivesse", nos: "tivéssemos", vos: "tivésseis", eles: "tivessem" },
+                "conjuntivo-futuro": { eu: "tiver", tu: "tiveres", ele: "tiver", nos: "tivermos", vos: "tiverdes", eles: "tiverem" },
+                "imperativo-afirmativo": { eu: "-", tu: "tem", ele: "tenha", nos: "tenhamos", vos: "tende", eles: "tenham" },
+                "imperativo-negativo": { eu: "-", tu: "tenhas", ele: "tenha", nos: "tenhamos", vos: "tenhais", eles: "tenham" },
+                "infinitivo-pessoal": { eu: "ter", tu: "teres", ele: "ter", nos: "termos", vos: "terdes", eles: "terem" }
+            },
+            "fazer": {
+                meaning: "to do / make",
+                "presente": { eu: "faço", tu: "fazes", ele: "faz", nos: "fazemos", vos: "fazeis", eles: "fazem" },
+                "preterito-perfeito": { eu: "fiz", tu: "fizeste", ele: "fez", nos: "fizemos", vos: "fizestes", eles: "fizeram" },
+                "preterito-imperfeito": { eu: "fazia", tu: "fazias", ele: "fazia", nos: "fazíamos", vos: "fazíeis", eles: "faziam" },
+                "preterito-mais-que-perfeito": { eu: "fizera", tu: "fizeras", ele: "fizera", nos: "fizéramos", vos: "fizéreis", eles: "fizeram" },
+                "futuro": { eu: "farei", tu: "farás", ele: "fará", nos: "faremos", vos: "fareis", eles: "farão" },
+                "condicional": { eu: "faria", tu: "farias", ele: "faria", nos: "faríamos", vos: "faríeis", eles: "fariam" },
+                "conjuntivo-presente": { eu: "faça", tu: "faças", ele: "faça", nos: "façamos", vos: "façais", eles: "façam" },
+                "conjuntivo-imperfeito": { eu: "fizesse", tu: "fizesses", ele: "fizesse", nos: "fizéssemos", vos: "fizésseis", eles: "fizessem" },
+                "conjuntivo-futuro": { eu: "fizer", tu: "fizeres", ele: "fizer", nos: "fizermos", vos: "fizerdes", eles: "fizerem" },
+                "imperativo-afirmativo": { eu: "-", tu: "faz", ele: "faça", nos: "façamos", vos: "fazei", eles: "façam" },
+                "imperativo-negativo": { eu: "-", tu: "faças", ele: "faça", nos: "façamos", vos: "façais", eles: "façam" },
+                "infinitivo-pessoal": { eu: "fazer", tu: "fazeres", ele: "fazer", nos: "fazermos", vos: "fazerdes", eles: "fazerem" }
+            },
+            "poder": {
+                meaning: "to be able to (can)",
+                "presente": { eu: "posso", tu: "podes", ele: "pode", nos: "podemos", vos: "podeis", eles: "podem" },
+                "preterito-perfeito": { eu: "pude", tu: "pudeste", ele: "pôde", nos: "pudemos", vos: "pudestes", eles: "puderam" },
+                "preterito-imperfeito": { eu: "podia", tu: "podias", ele: "podia", nos: "podíamos", vos: "podíeis", eles: "podiam" },
+                "preterito-mais-que-perfeito": { eu: "pudera", tu: "puderas", ele: "pudera", nos: "pudéramos", vos: "pudéreis", eles: "puderam" },
+                "futuro": { eu: "poderei", tu: "poderás", ele: "poderá", nos: "poderemos", vos: "podereis", eles: "poderão" },
+                "condicional": { eu: "poderia", tu: "poderias", ele: "poderia", nos: "poderíamos", vos: "poderíeis", eles: "poderiam" },
+                "conjuntivo-presente": { eu: "possa", tu: "possas", ele: "possa", nos: "possamos", vos: "possais", eles: "possam" },
+                "conjuntivo-imperfeito": { eu: "pudesse", tu: "pudesses", ele: "pudesse", nos: "pudéssemos", vos: "pudésseis", eles: "pudessem" },
+                "conjuntivo-futuro": { eu: "puder", tu: "puderes", ele: "puder", nos: "pudermos", vos: "puderdes", eles: "puderem" },
+                "imperativo-afirmativo": { eu: "-", tu: "pode", ele: "possa", nos: "possamos", vos: "podei", eles: "possam" },
+                "imperativo-negativo": { eu: "-", tu: "possas", ele: "possa", nos: "possamos", vos: "possais", eles: "possam" },
+                "infinitivo-pessoal": { eu: "poder", tu: "poderes", ele: "poder", nos: "podermos", vos: "poderdes", eles: "poderem" }
+            },
+            "dizer": {
+                meaning: "to say",
+                "presente": { eu: "digo", tu: "dizes", ele: "diz", nos: "dizemos", vos: "dizeis", eles: "dizem" },
+                "preterito-perfeito": { eu: "disse", tu: "disseste", ele: "disse", nos: "dissemos", vos: "dissestes", eles: "disseram" },
+                "preterito-imperfeito": { eu: "dizia", tu: "dizias", ele: "dizia", nos: "dizíamos", vos: "dizíeis", eles: "diziam" },
+                "preterito-mais-que-perfeito": { eu: "dissera", tu: "disseras", ele: "dissera", nos: "disséramos", vos: "disséreis", eles: "disseram" },
+                "futuro": { eu: "direi", tu: "dirás", ele: "dirá", nos: "diremos", vos: "direis", eles: "dirão" },
+                "condicional": { eu: "diria", tu: "dirias", ele: "diria", nos: "diríamos", vos: "diríeis", eles: "diriam" },
+                "conjuntivo-presente": { eu: "diga", tu: "digas", ele: "diga", nos: "digamos", vos: "digais", eles: "digam" },
+                "conjuntivo-imperfeito": { eu: "dissesse", tu: "dissesses", ele: "dissesse", nos: "disséssemos", vos: "dissésseis", eles: "dissessem" },
+                "conjuntivo-futuro": { eu: "disser", tu: "disseres", ele: "disser", nos: "dissermos", vos: "disserdes", eles: "disserem" },
+                "imperativo-afirmativo": { eu: "-", tu: "diz", ele: "diga", nos: "digamos", vos: "dizei", eles: "digam" },
+                "imperativo-negativo": { eu: "-", tu: "digas", ele: "diga", nos: "digamos", vos: "digais", eles: "digam" },
+                "infinitivo-pessoal": { eu: "dizer", tu: "dizeres", ele: "dizer", nos: "dizermos", vos: "dizerdes", eles: "dizerem" }
+            },
+            "ver": {
+                meaning: "to see",
+                "presente": { eu: "vejo", tu: "vês", ele: "vê", nos: "vemos", vos: "vedes", eles: "veem" },
+                "preterito-perfeito": { eu: "vi", tu: "viste", ele: "viu", nos: "vimos", vos: "vistes", eles: "viram" },
+                "preterito-imperfeito": { eu: "via", tu: "vias", ele: "via", nos: "víamos", vos: "víeis", eles: "viam" },
+                "preterito-mais-que-perfeito": { eu: "vira", tu: "viras", ele: "vira", nos: "víramos", vos: "víreis", eles: "viram" },
+                "futuro": { eu: "verei", tu: "verás", ele: "verá", nos: "veremos", vos: "vereis", eles: "verão" },
+                "condicional": { eu: "veria", tu: "verias", ele: "veria", nos: "veríamos", vos: "veríeis", eles: "veriam" },
+                "conjuntivo-presente": { eu: "veja", tu: "vejas", ele: "veja", nos: "vejamos", vos: "vejais", eles: "vejam" },
+                "conjuntivo-imperfeito": { eu: "visse", tu: "visses", ele: "visse", nos: "víssemos", vos: "vísseis", eles: "vissem" },
+                "conjuntivo-futuro": { eu: "vir", tu: "vires", ele: "vir", nos: "virmos", vos: "virdes", eles: "virem" },
+                "imperativo-afirmativo": { eu: "-", tu: "vê", ele: "veja", nos: "vejamos", vos: "vede", eles: "vejam" },
+                "imperativo-negativo": { eu: "-", tu: "vejas", ele: "veja", nos: "vejamos", vos: "vejais", eles: "vejam" },
+                "infinitivo-pessoal": { eu: "ver", tu: "veres", ele: "ver", nos: "vermos", vos: "verdes", eles: "verem" }
+            },
+            "vir": {
+                meaning: "to come",
+                "presente": { eu: "venho", tu: "vens", ele: "vem", nos: "vimos", vos: "vindes", eles: "vêm" },
+                "preterito-perfeito": { eu: "vim", tu: "vieste", ele: "veio", nos: "viemos", vos: "viestes", eles: "vieram" },
+                "preterito-imperfeito": { eu: "vinha", tu: "vinhas", ele: "vinha", nos: "vínhamos", vos: "vínheis", eles: "vinham" },
+                "preterito-mais-que-perfeito": { eu: "viera", tu: "vieras", ele: "viera", nos: "viéramos", vos: "viéreis", eles: "vieram" },
+                "futuro": { eu: "virei", tu: "virás", ele: "virá", nos: "viremos", vos: "vireis", eles: "virão" },
+                "condicional": { eu: "viria", tu: "virias", ele: "viria", nos: "viríamos", vos: "viríeis", eles: "viriam" },
+                "conjuntivo-presente": { eu: "venha", tu: "venhas", ele: "venha", nos: "venhamos", vos: "venhais", eles: "venham" },
+                "conjuntivo-imperfeito": { eu: "viesse", tu: "viesses", ele: "viesse", nos: "viéssemos", vos: "viésseis", eles: "viessem" },
+                "conjuntivo-futuro": { eu: "vier", tu: "vieres", ele: "vier", nos: "viermos", vos: "vierdes", eles: "vierem" },
+                "imperativo-afirmativo": { eu: "-", tu: "vem", ele: "venha", nos: "venhamos", vos: "vinde", eles: "venham" },
+                "imperativo-negativo": { eu: "-", tu: "venhas", ele: "venha", nos: "venhamos", vos: "venhais", eles: "venham" },
+                "infinitivo-pessoal": { eu: "vir", tu: "vires", ele: "vir", nos: "virmos", vos: "virdes", eles: "virem" }
+            },
+            "pôr": {
+                meaning: "to put",
+                "presente": { eu: "ponho", tu: "pões", ele: "põe", nos: "pomos", vos: "pondes", eles: "põem" },
+                "preterito-perfeito": { eu: "pus", tu: "puseste", ele: "pôs", nos: "pusemos", vos: "pusestes", eles: "puseram" },
+                "preterito-imperfeito": { eu: "punha", tu: "punhas", ele: "punha", nos: "púnhamos", vos: "púnheis", eles: "punham" },
+                "preterito-mais-que-perfeito": { eu: "pusera", tu: "puseras", ele: "pusera", nos: "puséramos", vos: "puséreis", eles: "puseram" },
+                "futuro": { eu: "porei", tu: "porás", ele: "porá", nos: "poremos", vos: "poreis", eles: "porão" },
+                "condicional": { eu: "poria", tu: "porias", ele: "poria", nos: "poríamos", vos: "poríeis", eles: "poriam" },
+                "conjuntivo-presente": { eu: "ponha", tu: "ponhas", ele: "ponha", nos: "ponhamos", vos: "ponhais", eles: "ponham" },
+                "conjuntivo-imperfeito": { eu: "pusesse", tu: "pusesses", ele: "pusesse", nos: "puséssemos", vos: "pusésseis", eles: "pusessem" },
+                "conjuntivo-futuro": { eu: "puser", tu: "puseres", ele: "puser", nos: "pusermos", vos: "puserdes", eles: "puserem" },
+                "imperativo-afirmativo": { eu: "-", tu: "põe", ele: "ponha", nos: "ponhamos", vos: "ponde", eles: "ponham" },
+                "imperativo-negativo": { eu: "-", tu: "ponhas", ele: "ponha", nos: "ponhamos", vos: "ponhais", eles: "ponham" },
+                "infinitivo-pessoal": { eu: "pôr", tu: "pores", ele: "pôr", nos: "pormos", vos: "pordes", eles: "porem" }
+            },
+            "querer": {
+                meaning: "to want",
+                "presente": { eu: "quero", tu: "queres", ele: "quer", nos: "queremos", vos: "quereis", eles: "querem" },
+                "preterito-perfeito": { eu: "quis", tu: "quiseste", ele: "quis", nos: "quisemos", vos: "quisestes", eles: "quiseram" },
+                "preterito-imperfeito": { eu: "queria", tu: "querias", ele: "queria", nos: "queríamos", vos: "queríeis", eles: "queriam" },
+                "preterito-mais-que-perfeito": { eu: "quisera", tu: "quiseras", ele: "quisera", nos: "quiséramos", vos: "quiséreis", eles: "quiseram" },
+                "futuro": { eu: "quererei", tu: "quererás", ele: "quererá", nos: "quereremos", vos: "querereis", eles: "quererão" },
+                "condicional": { eu: "quereria", tu: "quererias", ele: "quereria", nos: "quereríamos", vos: "quereríeis", eles: "quereriam" },
+                "conjuntivo-presente": { eu: "queira", tu: "queiras", ele: "queira", nos: "queiramos", vos: "queirais", eles: "queiram" },
+                "conjuntivo-imperfeito": { eu: "quisesse", tu: "quisesses", ele: "quisesse", nos: "quiséssemos", vos: "quisésseis", eles: "quisessem" },
+                "conjuntivo-futuro": { eu: "quiser", tu: "quiseres", ele: "quiser", nos: "quisermos", vos: "quiserdes", eles: "quiserem" },
+                "imperativo-afirmativo": { eu: "-", tu: "queira", ele: "queira", nos: "queiramos", vos: "querei", eles: "queiram" },
+                "imperativo-negativo": { eu: "-", tu: "queiras", ele: "queira", nos: "queiramos", vos: "queirais", eles: "queiram" },
+                "infinitivo-pessoal": { eu: "querer", tu: "quereres", ele: "querer", nos: "querermos", vos: "quererdes", eles: "quererem" }
+            },
+            "saber": {
+                meaning: "to know",
+                "presente": { eu: "sei", tu: "sabes", ele: "sabe", nos: "sabemos", vos: "sabeis", eles: "sabem" },
+                "preterito-perfeito": { eu: "soube", tu: "soubeste", ele: "soube", nos: "soubemos", vos: "soubestes", eles: "souberam" },
+                "preterito-imperfeito": { eu: "sabia", tu: "sabias", ele: "sabia", nos: "sabíamos", vos: "sabíeis", eles: "sabiam" },
+                "preterito-mais-que-perfeito": { eu: "soubera", tu: "souberas", ele: "soubera", nos: "soubéramos", vos: "soubéreis", eles: "souberam" },
+                "futuro": { eu: "saberei", tu: "saberás", ele: "saberá", nos: "saberemos", vos: "sabereis", eles: "saberão" },
+                "condicional": { eu: "saberia", tu: "saberias", ele: "saberia", nos: "saberíamos", vos: "saberíeis", eles: "saberiam" },
+                "conjuntivo-presente": { eu: "saiba", tu: "saibas", ele: "saiba", nos: "saibamos", vos: "saibais", eles: "saibam" },
+                "conjuntivo-imperfeito": { eu: "soubesse", tu: "soubesses", ele: "soubesse", nos: "soubéssemos", vos: "soubésseis", eles: "soubessem" },
+                "conjuntivo-futuro": { eu: "souber", tu: "souberes", ele: "souber", nos: "soubermos", vos: "souberdes", eles: "souberem" },
+                "imperativo-afirmativo": { eu: "-", tu: "sabe", ele: "saiba", nos: "saibamos", vos: "sabei", eles: "saibam" },
+                "imperativo-negativo": { eu: "-", tu: "saibas", ele: "saiba", nos: "saibamos", vos: "saibais", eles: "saibam" },
+                "infinitivo-pessoal": { eu: "saber", tu: "saberes", ele: "saber", nos: "sabermos", vos: "saberdes", eles: "saberem" }
+            },
+            "trazer": {
+                meaning: "to bring",
+                "presente": { eu: "trago", tu: "trazes", ele: "traz", nos: "trazemos", vos: "trazeis", eles: "trazem" },
+                "preterito-perfeito": { eu: "trouxe", tu: "trouxeste", ele: "trouxe", nos: "trouxemos", vos: "trouxestes", eles: "trouxeram" },
+                "preterito-imperfeito": { eu: "trazia", tu: "trazias", ele: "trazia", nos: "trazíamos", vos: "trazíeis", eles: "traziam" },
+                "preterito-mais-que-perfeito": { eu: "trouxera", tu: "trouxeras", ele: "trouxera", nos: "trouxéramos", vos: "trouxéreis", eles: "trouxeram" },
+                "futuro": { eu: "trarei", tu: "trarás", ele: "trará", nos: "traremos", vos: "trareis", eles: "trarão" },
+                "condicional": { eu: "traria", tu: "trarias", ele: "traria", nos: "traríamos", vos: "traríeis", eles: "trariam" },
+                "conjuntivo-presente": { eu: "traga", tu: "tragas", ele: "traga", nos: "tragamos", vos: "tragais", eles: "tragam" },
+                "conjuntivo-imperfeito": { eu: "trouxesse", tu: "trouxesses", ele: "trouxesse", nos: "trouxéssemos", vos: "trouxésseis", eles: "trouxessem" },
+                "conjuntivo-futuro": { eu: "trouxer", tu: "trouxeres", ele: "trouxer", nos: "trouxermos", vos: "trouxerdes", eles: "trouxerem" },
+                "imperativo-afirmativo": { eu: "-", tu: "traz", ele: "traga", nos: "tragamos", vos: "trazei", eles: "tragam" },
+                "imperativo-negativo": { eu: "-", tu: "tragas", ele: "traga", nos: "tragamos", vos: "tragais", eles: "tragam" },
+                "infinitivo-pessoal": { eu: "trazer", tu: "trazeres", ele: "trazer", nos: "trazermos", vos: "trazerdes", eles: "trazerem" }
+            },
+            "dar": {
+                meaning: "to give",
+                "presente": { eu: "dou", tu: "dás", ele: "dá", nos: "damos", vos: "dais", eles: "dão" },
+                "preterito-perfeito": { eu: "dei", tu: "deste", ele: "deu", nos: "demos", vos: "destes", eles: "deram" },
+                "preterito-imperfeito": { eu: "dava", tu: "davas", ele: "dava", nos: "dávamos", vos: "dáveis", eles: "davam" },
+                "preterito-mais-que-perfeito": { eu: "dera", tu: "deras", ele: "dera", nos: "déramos", vos: "déreis", eles: "deram" },
+                "futuro": { eu: "darei", tu: "darás", ele: "dará", nos: "daremos", vos: "dareis", eles: "darão" },
+                "condicional": { eu: "daria", tu: "darias", ele: "daria", nos: "daríamos", vos: "daríeis", eles: "dariam" },
+                "conjuntivo-presente": { eu: "dê", tu: "dês", ele: "dê", nos: "demos", vos: "deis", eles: "deem" },
+                "conjuntivo-imperfeito": { eu: "desse", tu: "desses", ele: "desse", nos: "déssemos", vos: "désseis", eles: "dessem" },
+                "conjuntivo-futuro": { eu: "der", tu: "deres", ele: "der", nos: "dermos", vos: "derdes", eles: "derem" },
+                "imperativo-afirmativo": { eu: "-", tu: "dá", ele: "dê", nos: "demos", vos: "dai", eles: "deem" },
+                "imperativo-negativo": { eu: "-", tu: "dês", ele: "dê", nos: "demos", vos: "deis", eles: "deem" },
+                "infinitivo-pessoal": { eu: "dar", tu: "dares", ele: "dar", nos: "darmos", vos: "dardes", eles: "darem" }
+            },
+            "ler": {
+                meaning: "to read",
+                "presente": { eu: "leio", tu: "lês", ele: "lê", nos: "lemos", vos: "ledes", eles: "leem" },
+                "preterito-perfeito": { eu: "li", tu: "leste", ele: "leu", nos: "lemos", vos: "lestes", eles: "leram" },
+                "preterito-imperfeito": { eu: "lia", tu: "lias", ele: "lia", nos: "líamos", vos: "líeis", eles: "liam" },
+                "preterito-mais-que-perfeito": { eu: "lera", tu: "leras", ele: "lera", nos: "lêramos", vos: "lêreis", eles: "leram" },
+                "futuro": { eu: "lerei", tu: "lerás", ele: "lerá", nos: "leremos", vos: "lereis", eles: "lerão" },
+                "condicional": { eu: "leria", tu: "lerias", ele: "leria", nos: "leríamos", vos: "leríeis", eles: "leriam" },
+                "conjuntivo-presente": { eu: "leia", tu: "leias", ele: "leia", nos: "leiamos", vos: "leiais", eles: "leiam" },
+                "conjuntivo-imperfeito": { eu: "lesse", tu: "lesses", ele: "lesse", nos: "lêssemos", vos: "lêsseis", eles: "lessem" },
+                "conjuntivo-futuro": { eu: "ler", tu: "leres", ele: "ler", nos: "lermos", vos: "lerdes", eles: "lerem" },
+                "imperativo-afirmativo": { eu: "-", tu: "lê", ele: "leia", nos: "leiamos", vos: "lede", eles: "leiam" },
+                "imperativo-negativo": { eu: "-", tu: "leias", ele: "leia", nos: "leiamos", vos: "leiais", eles: "leiam" },
+                "infinitivo-pessoal": { eu: "ler", tu: "leres", ele: "ler", nos: "lermos", vos: "lerdes", eles: "lerem" }
+            },
+            "sair": {
+                meaning: "to go out / leave",
+                "presente": { eu: "saio", tu: "sais", ele: "sai", nos: "saímos", vos: "saís", eles: "saem" },
+                "preterito-perfeito": { eu: "saí", tu: "saíste", ele: "saiu", nos: "saímos", vos: "saístes", eles: "saíram" },
+                "preterito-imperfeito": { eu: "saía", tu: "saías", ele: "saía", nos: "saíamos", vos: "saíeis", eles: "saíam" },
+                "preterito-mais-que-perfeito": { eu: "saíra", tu: "saíras", ele: "saíra", nos: "saíramos", vos: "saíreis", eles: "saíram" },
+                "futuro": { eu: "sairei", tu: "sairás", ele: "sairá", nos: "sairemos", vos: "saireis", eles: "sairão" },
+                "condicional": { eu: "sairia", tu: "sairias", ele: "sairia", nos: "sairíamos", vos: "sairíeis", eles: "sairiam" },
+                "conjuntivo-presente": { eu: "saia", tu: "saias", ele: "saia", nos: "saiamos", vos: "saiais", eles: "saiam" },
+                "conjuntivo-imperfeito": { eu: "saísse", tu: "saísses", ele: "saísse", nos: "saíssemos", vos: "saísseis", eles: "saíssem" },
+                "conjuntivo-futuro": { eu: "sair", tu: "saíres", ele: "sair", nos: "sairmos", vos: "sairdes", eles: "saírem" },
+                "imperativo-afirmativo": { eu: "-", tu: "sai", ele: "saia", nos: "saiamos", vos: "saí", eles: "saiam" },
+                "imperativo-negativo": { eu: "-", tu: "saias", ele: "saia", nos: "saiamos", vos: "saiais", eles: "saiam" },
+                "infinitivo-pessoal": { eu: "sair", tu: "saíres", ele: "sair", nos: "sairmos", vos: "sairdes", eles: "saírem" }
+            },
+            "ouvir": {
+                meaning: "to hear",
+                "presente": { eu: "ouço", tu: "ouves", ele: "ouve", nos: "ouvimos", vos: "ouvis", eles: "ouvem" },
+                "preterito-perfeito": { eu: "ouvi", tu: "ouviste", ele: "ouviu", nos: "ouvimos", vos: "ouvistes", eles: "ouviram" },
+                "preterito-imperfeito": { eu: "ouvia", tu: "ouvias", ele: "ouvia", nos: "ouvíamos", vos: "ouvíeis", eles: "ouviam" },
+                "preterito-mais-que-perfeito": { eu: "ouvira", tu: "ouviras", ele: "ouvira", nos: "ouvíramos", vos: "ouvíreis", eles: "ouviram" },
+                "futuro": { eu: "ouvirei", tu: "ouvirás", ele: "ouvirá", nos: "ouviremos", vos: "ouvireis", eles: "ouvirão" },
+                "condicional": { eu: "ouviria", tu: "ouvirias", ele: "ouviria", nos: "ouviríamos", vos: "ouviríeis", eles: "ouviriam" },
+                "conjuntivo-presente": { eu: "ouça", tu: "ouças", ele: "ouça", nos: "ouçamos", vos: "ouçais", eles: "ouçam" },
+                "conjuntivo-imperfeito": { eu: "ouvisse", tu: "ouvisses", ele: "ouvisse", nos: "ouvíssemos", vos: "ouvísseis", eles: "ouvissem" },
+                "conjuntivo-futuro": { eu: "ouvir", tu: "ouvires", ele: "ouvir", nos: "ouvirmos", vos: "ouvirdes", eles: "ouvirem" },
+                "imperativo-afirmativo": { eu: "-", tu: "ouve", ele: "ouça", nos: "ouçamos", vos: "ouvi", eles: "ouçam" },
+                "imperativo-negativo": { eu: "-", tu: "ouças", ele: "ouça", nos: "ouçamos", vos: "ouçais", eles: "ouçam" },
+                "infinitivo-pessoal": { eu: "ouvir", tu: "ouvires", ele: "ouvir", nos: "ouvirmos", vos: "ouvirdes", eles: "ouvirem" }
+            },
+            "pedir": {
+                meaning: "to ask for",
+                "presente": { eu: "peço", tu: "pedes", ele: "pede", nos: "pedimos", vos: "pedis", eles: "pedem" },
+                "preterito-perfeito": { eu: "pedi", tu: "pediste", ele: "pediu", nos: "pedimos", vos: "pedistes", eles: "pediram" },
+                "preterito-imperfeito": { eu: "pedia", tu: "pedias", ele: "pedia", nos: "pedíamos", vos: "pedíeis", eles: "pediam" },
+                "preterito-mais-que-perfeito": { eu: "pedira", tu: "pediras", ele: "pedira", nos: "pedíramos", vos: "pedíreis", eles: "pediram" },
+                "futuro": { eu: "pedirei", tu: "pedirás", ele: "pedirá", nos: "pediremos", vos: "pedireis", eles: "pedirão" },
+                "condicional": { eu: "pediria", tu: "pedirias", ele: "pediria", nos: "pediríamos", vos: "pediríeis", eles: "pediriam" },
+                "conjuntivo-presente": { eu: "peça", tu: "peças", ele: "peça", nos: "peçamos", vos: "peçais", eles: "peçam" },
+                "conjuntivo-imperfeito": { eu: "pedisse", tu: "pedisses", ele: "pedisse", nos: "pedíssemos", vos: "pedísseis", eles: "pedissem" },
+                "conjuntivo-futuro": { eu: "pedir", tu: "pedires", ele: "pedir", nos: "pedirmos", vos: "pedirdes", eles: "pedirem" },
+                "imperativo-afirmativo": { eu: "-", tu: "pede", ele: "peça", nos: "peçamos", vos: "pedi", eles: "peçam" },
+                "imperativo-negativo": { eu: "-", tu: "peças", ele: "peça", nos: "peçamos", vos: "peçais", eles: "peçam" },
+                "infinitivo-pessoal": { eu: "pedir", tu: "pedires", ele: "pedir", nos: "pedirmos", vos: "pedirdes", eles: "pedirem" }
+            },
+            "perder": {
+                meaning: "to lose",
+                "presente": { eu: "perco", tu: "perdes", ele: "perde", nos: "perdemos", vos: "perdeis", eles: "perdem" },
+                "preterito-perfeito": { eu: "perdi", tu: "perdeste", ele: "perdeu", nos: "perdemos", vos: "perdestes", eles: "perderam" },
+                "preterito-imperfeito": { eu: "perdia", tu: "perdias", ele: "perdia", nos: "perdíamos", vos: "perdíeis", eles: "perdiam" },
+                "preterito-mais-que-perfeito": { eu: "perdera", tu: "perderas", ele: "perdera", nos: "perdêramos", vos: "perdêreis", eles: "perderam" },
+                "futuro": { eu: "perderei", tu: "perderás", ele: "perderá", nos: "perderemos", vos: "perdereis", eles: "perderão" },
+                "condicional": { eu: "perderia", tu: "perderias", ele: "perderia", nos: "perderíamos", vos: "perderíeis", eles: "perderiam" },
+                "conjuntivo-presente": { eu: "perca", tu: "percas", ele: "perca", nos: "percamos", vos: "percais", eles: "percam" },
+                "conjuntivo-imperfeito": { eu: "perdesse", tu: "perdesses", ele: "perdesse", nos: "perdêssemos", vos: "perdêsseis", eles: "perdessem" },
+                "conjuntivo-futuro": { eu: "perder", tu: "perderes", ele: "perder", nos: "perdermos", vos: "perderdes", eles: "perderem" },
+                "imperativo-afirmativo": { eu: "-", tu: "perde", ele: "perca", nos: "percamos", vos: "perdei", eles: "percam" },
+                "imperativo-negativo": { eu: "-", tu: "percas", ele: "perca", nos: "percamos", vos: "percais", eles: "percam" },
+                "infinitivo-pessoal": { eu: "perder", tu: "perderes", ele: "perder", nos: "perdermos", vos: "perderdes", eles: "perderem" }
+            },
+            "dormir": {
+                meaning: "to sleep",
+                "presente": { eu: "durmo", tu: "dormes", ele: "dorme", nos: "dormimos", vos: "dormis", eles: "dormem" },
+                "preterito-perfeito": { eu: "dormi", tu: "dormiste", ele: "dormiu", nos: "dormimos", vos: "dormistes", eles: "dormiram" },
+                "preterito-imperfeito": { eu: "dormia", tu: "dormias", ele: "dormia", nos: "dormíamos", vos: "dormíeis", eles: "dormiam" },
+                "preterito-mais-que-perfeito": { eu: "dormira", tu: "dormiras", ele: "dormira", nos: "dormíramos", vos: "dormíreis", eles: "dormiram" },
+                "futuro": { eu: "dormirei", tu: "dormirás", ele: "dormirá", nos: "dormiremos", vos: "dormireis", eles: "dormirão" },
+                "condicional": { eu: "dormiria", tu: "dormirias", ele: "dormiria", nos: "dormiríamos", vos: "dormiríeis", eles: "dormiriam" },
+                "conjuntivo-presente": { eu: "durma", tu: "durmas", ele: "durma", nos: "durmamos", vos: "durmais", eles: "durmam" },
+                "conjuntivo-imperfeito": { eu: "dormisse", tu: "dormisses", ele: "dormisse", nos: "dormíssemos", vos: "dormísseis", eles: "dormissem" },
+                "conjuntivo-futuro": { eu: "dormir", tu: "dormires", ele: "dormir", nos: "dormirmos", vos: "dormirdes", eles: "dormirem" },
+                "imperativo-afirmativo": { eu: "-", tu: "dorme", ele: "durma", nos: "durmamos", vos: "dormi", eles: "durmam" },
+                "imperativo-negativo": { eu: "-", tu: "durmas", ele: "durma", nos: "durmamos", vos: "durmais", eles: "durmam" },
+                "infinitivo-pessoal": { eu: "dormir", tu: "dormires", ele: "dormir", nos: "dormirmos", vos: "dormirdes", eles: "dormirem" }
+            },
+            "conseguir": {
+                meaning: "to be able to / manage to",
+                "presente": { eu: "consigo", tu: "consegues", ele: "consegue", nos: "conseguimos", vos: "conseguis", eles: "conseguem" },
+                "preterito-perfeito": { eu: "consegui", tu: "conseguiste", ele: "conseguiu", nos: "conseguimos", vos: "conseguistes", eles: "conseguiram" },
+                "preterito-imperfeito": { eu: "conseguia", tu: "conseguias", ele: "conseguia", nos: "conseguíamos", vos: "conseguíeis", eles: "conseguiam" },
+                "preterito-mais-que-perfeito": { eu: "conseguira", tu: "conseguiras", ele: "conseguira", nos: "conseguíramos", vos: "conseguíreis", eles: "conseguiram" },
+                "futuro": { eu: "conseguirei", tu: "conseguirás", ele: "conseguirá", nos: "conseguiremos", vos: "conseguireis", eles: "conseguirão" },
+                "condicional": { eu: "conseguiria", tu: "conseguirias", ele: "conseguiria", nos: "conseguiríamos", vos: "conseguiríeis", eles: "conseguiriam" },
+                "conjuntivo-presente": { eu: "consiga", tu: "consigas", ele: "consiga", nos: "consigamos", vos: "consigais", eles: "consigam" },
+                "conjuntivo-imperfeito": { eu: "conseguisse", tu: "conseguisses", ele: "conseguisse", nos: "conseguíssemos", vos: "conseguísseis", eles: "conseguissem" },
+                "conjuntivo-futuro": { eu: "conseguir", tu: "conseguires", ele: "conseguir", nos: "conseguirmos", vos: "conseguirdes", eles: "conseguirem" },
+                "imperativo-afirmativo": { eu: "-", tu: "consegue", ele: "consiga", nos: "consigamos", vos: "consegui", eles: "consigam" },
+                "imperativo-negativo": { eu: "-", tu: "consigas", ele: "consiga", nos: "consigamos", vos: "consigais", eles: "consigam" },
+                "infinitivo-pessoal": { eu: "conseguir", tu: "conseguires", ele: "conseguir", nos: "conseguirmos", vos: "conseguirdes", eles: "conseguirem" }
+            }
+        };
+
+        const tenses = [
+            "presente", "preterito-perfeito", "preterito-imperfeito", "preterito-mais-que-perfeito",
+            "futuro", "condicional",
+            "conjuntivo-presente", "conjuntivo-imperfeito", "conjuntivo-futuro",
+            "imperativo-afirmativo", "imperativo-negativo",
+            "infinitivo-pessoal"
+        ];
+        
+        const tenseNames = {
+            "presente": "Presente (Indicativo)",
+            "preterito-perfeito": "Pretérito Perfeito (Indicativo)",
+            "preterito-imperfeito": "Pretérito Imperfeito (Indicativo)",
+            "preterito-mais-que-perfeito": "Pretérito Mais-que-perfeito (Indicativo)",
+            "futuro": "Futuro (Indicativo)",
+            "condicional": "Condicional",
+            "conjuntivo-presente": "Presente (Conjuntivo)",
+            "conjuntivo-imperfeito": "Imperfeito (Conjuntivo)",
+            "conjuntivo-futuro": "Futuro (Conjuntivo)",
+            "imperativo-afirmativo": "Imperativo Afirmativo",
+            "imperativo-negativo": "Imperativo Negativo",
+            "infinitivo-pessoal": "Infinitivo Pessoal"
+        };
+
+        // --- State Variables ---
+        let currentVerb = "";
+        let currentTense = "";
+        let expectedAnswers = {};
+        let score = 0;
+        let streak = 0;
+        let hasChecked = false;
+        
+        let missedQuestions = new Set();
+        let isReviewMode = false;
+        
+        const pronouns = ['eu', 'tu', 'ele', 'nos', 'vos', 'eles'];
+
+        // --- Saved progress (kept on this device between sessions) ---
+        const STORAGE_KEY = 'conjugation-master-progress';
+        function saveProgress() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    score, streak, missed: Array.from(missedQuestions),
+                    tense: tenseSelector.value
+                }));
+            } catch (e) { /* storage unavailable: progress just won't persist */ }
+        }
+        function loadProgress() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+                if (!saved) return;
+                score = saved.score || 0;
+                streak = saved.streak || 0;
+                missedQuestions = new Set((saved.missed || []).filter(k => {
+                    const [v, t] = k.split('|');
+                    return verbData[v] && verbData[v][t];
+                }));
+                if (saved.tense && tenseSelector.querySelector(`option[value="${saved.tense}"]`)) {
+                    tenseSelector.value = saved.tense;
+                }
+            } catch (e) { /* ignore corrupt or blocked storage */ }
+        }
+
+        // --- DOM Elements ---
+        const verbDisplay = document.getElementById('current-verb');
+        const meaningDisplay = document.getElementById('verb-meaning');
+        const tenseDisplay = document.getElementById('current-tense-display');
+        const tenseSelector = document.getElementById('tense-selector');
+        
+        const inputs = Array.from(document.querySelectorAll('.conjugation-input'));
+        const btnCheck = document.getElementById('btn-check');
+        const btnNext = document.getElementById('btn-next');
+        const btnShowAnswers = document.getElementById('btn-show-answers');
+        const btnReview = document.getElementById('btn-review');
+        const feedbackMsg = document.getElementById('feedback-message');
+        const scoreDisplay = document.getElementById('score');
+        const streakDisplay = document.getElementById('streak');
+
+        // --- Helper Functions ---
+        function getRandomItem(array) {
+            return array[Math.floor(Math.random() * array.length)];
+        }
+
+        function removeDiacritics(str) {
+            return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+        }
+
+        function updateReviewButton() {
+            if (missedQuestions.size > 0) {
+                btnReview.classList.remove('hidden');
+                if (isReviewMode) {
+                    btnReview.textContent = `Sair da revisão (faltam ${missedQuestions.size})`;
+                    btnReview.className = "whitespace-nowrap text-sm bg-purple-600 text-white px-3 py-1 rounded-full font-bold hover:bg-purple-700 transition-colors shadow-sm cursor-pointer";
+                } else {
+                    btnReview.textContent = `Rever erros (${missedQuestions.size})`;
+                    btnReview.className = "whitespace-nowrap text-sm bg-purple-100 text-purple-700 px-3 py-1 rounded-full font-bold hover:bg-purple-200 transition-colors cursor-pointer";
+                }
+            } else {
+                btnReview.classList.add('hidden');
+                isReviewMode = false;
+            }
+        }
+
+        // --- Core Logic ---
+        function loadNewQuestion() {
+            hasChecked = false;
+            
+            if (isReviewMode && missedQuestions.size > 0) {
+                // Pick a random missed question
+                const missedArray = Array.from(missedQuestions);
+                const randomMissed = getRandomItem(missedArray);
+                const [v, t] = randomMissed.split('|');
+                currentVerb = v;
+                currentTense = t;
+                
+                tenseDisplay.textContent = tenseNames[currentTense] + " (Revisão)";
+                tenseDisplay.classList.remove('bg-blue-100', 'text-blue-800');
+                tenseDisplay.classList.add('bg-purple-100', 'text-purple-800');
+            } else {
+                // 1. Pick a Verb
+                const verbs = Object.keys(verbData);
+                currentVerb = getRandomItem(verbs);
+                
+                // 2. Determine Tense
+                const selectedTenseSetting = tenseSelector.value;
+                if (selectedTenseSetting === 'random') {
+                    currentTense = getRandomItem(tenses);
+                } else {
+                    currentTense = selectedTenseSetting;
+                }
+                
+                tenseDisplay.textContent = tenseNames[currentTense];
+                tenseDisplay.classList.remove('bg-purple-100', 'text-purple-800');
+                tenseDisplay.classList.add('bg-blue-100', 'text-blue-800');
+            }
+
+            // 3. Setup Expected Answers
+            expectedAnswers = verbData[currentVerb][currentTense];
+
+            // 4. Update UI
+            verbDisplay.textContent = currentVerb;
+            meaningDisplay.textContent = `(${verbData[currentVerb].meaning})`;
+            
+            // 5. Reset Inputs and Feedback
+            let firstActiveInput = null;
+            fieldState = {};
+            
+            inputs.forEach(input => {
+                const pronoun = input.dataset.pronoun;
+                const answer = expectedAnswers[pronoun];
+                
+                // Reset styling completely
+                input.classList.remove('input-error', 'input-success', 'input-disabled');
+                
+                if (answer === null || answer === '-') {
+                    input.value = '-';
+                    input.disabled = true;
+                    input.classList.add('input-disabled');
+                } else {
+                    input.value = '';
+                    input.disabled = false;
+                    fieldState[pronoun] = { attempts: 0, status: 'open', lastWrong: null };
+                    if (!firstActiveInput) {
+                        firstActiveInput = input;
+                    }
+                }
+                
+                // Remove existing correct answer hints if any
+                const existingHint = input.parentElement.querySelector('.correct-hint');
+                if (existingHint) existingHint.remove();
+            });
+            
+            feedbackMsg.textContent = '';
+            feedbackMsg.className = 'mt-4 text-center font-medium h-6 text-lg';
+            
+            btnCheck.classList.remove('hidden');
+            btnNext.classList.add('hidden');
+            btnShowAnswers.disabled = false;
+            btnShowAnswers.classList.remove('opacity-50', 'cursor-not-allowed');
+            
+            // Focus first active input
+            if (firstActiveInput) {
+                firstActiveInput.focus();
+            }
+        }
+
+        // --- Per-field checking ---
+        const MAX_ATTEMPTS = 3;
+        let fieldState = {}; // pronoun -> { attempts, status: 'open' | 'correct' | 'failed', lastWrong }
+
+        function setFieldNote(input, text, colorClass) {
+            const old = input.parentElement.querySelector('.correct-hint');
+            if (old) old.remove();
+            if (!text) return;
+            const hint = document.createElement('div');
+            hint.className = `correct-hint absolute -bottom-5 left-0 text-xs font-medium pl-3 ${colorClass}`;
+            hint.textContent = text;
+            input.parentElement.appendChild(hint);
+        }
+
+        function shake(input) {
+            input.classList.remove('shake');
+            void input.offsetWidth; // restart the animation
+            input.classList.add('shake');
+        }
+
+        function focusNextOpen(fromInput) {
+            if (hasChecked) return;
+            const start = inputs.indexOf(fromInput);
+            for (let k = 1; k <= inputs.length; k++) {
+                const next = inputs[(start + k) % inputs.length];
+                const st = fieldState[next.dataset.pronoun];
+                if (st && st.status === 'open') { next.focus(); next.select(); return; }
+            }
+        }
+
+        // Check a single field. final = true means no retries left (used by "Check Answers").
+        // Returns 'retry', 'correct', 'failed', or undefined if nothing was checked.
+        function checkField(input, final = false) {
+            if (hasChecked) return;
+            const p = input.dataset.pronoun;
+            const st = fieldState[p];
+            if (!st || st.status !== 'open') return;
+            const answer = expectedAnswers[p];
+            const typed = input.value.trim();
+
+            if (!final) {
+                if (typed === '') return;              // nothing typed: no try used
+                if (typed === st.lastWrong) return;     // same wrong answer already counted
+            }
+
+            if (typed !== '' && removeDiacritics(typed) === removeDiacritics(answer)) {
+                st.status = 'correct';
+                input.value = answer; // show the proper accents
+                input.classList.remove('input-error');
+                input.classList.add('input-success');
+                input.disabled = true;
+                setFieldNote(input, st.attempts === 0 ? '' : `Certo à ${st.attempts + 1}.ª tentativa`, 'text-green-700');
+            } else {
+                st.attempts++;
+                st.lastWrong = typed;
+                const left = MAX_ATTEMPTS - st.attempts;
+                input.classList.remove('input-success');
+                input.classList.add('input-error');
+                if (final || left <= 0) {
+                    st.status = 'failed';
+                    input.disabled = true;
+                    setFieldNote(input, `Resposta: ${answer}`, 'text-red-600');
+                } else {
+                    shake(input);
+                    setFieldNote(input, `Errado — ${left} ${left === 1 ? 'tentativa restante' : 'tentativas restantes'}`, 'text-red-600');
+                    return 'retry';
+                }
+            }
+
+            if (Object.values(fieldState).every(s => s.status !== 'open')) finishQuestion();
+            return st.status;
+        }
+
+        // "Check Answers": every field still open gets its final check.
+        function checkAnswers() {
+            if (hasChecked) return;
+            inputs.forEach(input => {
+                const st = fieldState[input.dataset.pronoun];
+                if (st && st.status === 'open') checkField(input, true);
+            });
+            finishQuestion();
+        }
+
+        function finishQuestion(revealed = false) {
+            if (hasChecked) return;
+            hasChecked = true;
+
+            const states = Object.values(fieldState);
+            const total = states.length;
+            const right = states.filter(s => s.status === 'correct').length;
+            const firstTry = states.filter(s => s.status === 'correct' && s.attempts === 0).length;
+            const questionKey = `${currentVerb}|${currentTense}`;
+
+            feedbackMsg.className = 'mt-4 text-center font-medium h-6 text-lg';
+            if (revealed) {
+                streak = 0;
+                score += right;
+                missedQuestions.add(questionKey);
+                feedbackMsg.textContent = 'Respostas reveladas.';
+                feedbackMsg.classList.add('text-blue-600');
+            } else if (firstTry === total) {
+                score += 10;
+                streak += 1;
+                feedbackMsg.textContent = 'Perfeito! Excelente trabalho.';
+                feedbackMsg.classList.add('text-green-600');
+                missedQuestions.delete(questionKey);
+                if (isReviewMode && missedQuestions.size === 0) {
+                    isReviewMode = false;
+                    feedbackMsg.textContent = 'Revisão concluída! Excelente.';
+                }
+            } else {
+                streak = 0;
+                score += right;
+                missedQuestions.add(questionKey);
+                feedbackMsg.textContent = `Acertaste ${right} de ${total} (${firstTry} à primeira). Continua a praticar!`;
+                feedbackMsg.classList.add('text-amber-600');
+            }
+            updateReviewButton();
+
+            scoreDisplay.textContent = score;
+            streakDisplay.textContent = streak;
+            saveProgress();
+
+            inputs.forEach(i => i.disabled = true);
+            btnCheck.classList.add('hidden');
+            btnNext.classList.remove('hidden');
+            btnShowAnswers.disabled = true;
+            btnShowAnswers.classList.add('opacity-50', 'cursor-not-allowed');
+            btnNext.focus();
+        }
+
+        function showAnswers() {
+            if (hasChecked) return;
+            inputs.forEach(input => {
+                const st = fieldState[input.dataset.pronoun];
+                if (st && st.status === 'open') {
+                    st.status = 'failed';
+                    input.value = expectedAnswers[input.dataset.pronoun];
+                    input.classList.remove('input-error');
+                    input.classList.add('input-success');
+                    setFieldNote(input, '', '');
+                }
+            });
+            finishQuestion(true);
+        }
+
+        // --- Event Listeners ---
+        btnCheck.addEventListener('click', checkAnswers);
+        btnNext.addEventListener('click', loadNewQuestion);
+        btnShowAnswers.addEventListener('click', showAnswers);
+
+        btnReview.addEventListener('click', () => {
+            isReviewMode = !isReviewMode;
+            updateReviewButton();
+            loadNewQuestion();
+        });
+
+        tenseSelector.addEventListener('change', () => {
+            saveProgress();
+            // Only reload if we haven't answered yet, otherwise wait for next turn
+            if (!hasChecked) {
+                loadNewQuestion();
+            }
+        });
+
+        inputs.forEach(input => {
+            // Clicking away from a field checks it (but not when switching to another window)
+            input.addEventListener('blur', () => {
+                if (document.hasFocus()) checkField(input);
+            });
+            // Typing again clears the red "wrong" styling
+            input.addEventListener('input', () => input.classList.remove('input-error'));
+        });
+
+        document.addEventListener('keydown', (e) => {
+            const target = e.target;
+            if (target.classList && target.classList.contains('conjugation-input')) {
+                const isTab = e.key === 'Tab' && !e.shiftKey;
+                if (e.key !== 'Enter' && !isTab) return;
+                const result = checkField(target);
+                if (result === 'retry') {        // wrong, tries left: stay here, text selected
+                    e.preventDefault();
+                    target.select();
+                    return;
+                }
+                e.preventDefault();
+                focusNextOpen(target);           // correct, failed or empty: move on
+                return;
+            }
+            if (e.key === 'Enter' && target !== tenseSelector) {
+                e.preventDefault(); // stops a focused button from also firing its click
+                if (!hasChecked) checkAnswers();
+                else loadNewQuestion();
+            }
+        });
+
+        // Initialize: restore saved progress, then show the first question
+        window.onload = () => {
+            loadProgress();
+            scoreDisplay.textContent = score;
+            streakDisplay.textContent = streak;
+            updateReviewButton();
+            loadNewQuestion();
+        };
+
+        // Register the service worker so the app can be installed and used offline
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
+            });
+        }
+
+    </script>
+</body>
+</html>
