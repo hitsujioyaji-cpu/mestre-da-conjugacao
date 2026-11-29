@@ -160,11 +160,11 @@
                 Mostrar respostas
             </button>
             <div class="flex flex-wrap justify-end gap-3">
+                <button id="btn-repeat" title="Recomeçar o mesmo verbo e tempo (não conta para a pontuação)" class="hidden whitespace-nowrap bg-white border-2 border-green-500 text-green-700 hover:bg-green-50 font-bold py-3 px-6 rounded-lg shadow-md transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 text-lg">
+                    ↻ Repetir
+                </button>
                 <button id="btn-check" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 text-lg">
                     Verificar respostas
-                </button>
-                <button id="btn-repeat" title="Fazer outra vez o mesmo verbo e tempo (não conta para a pontuação)" class="hidden whitespace-nowrap bg-white border-2 border-green-500 text-green-700 hover:bg-green-50 font-bold py-3 px-6 rounded-lg shadow-md transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 text-lg">
-                    ↻ Repetir
                 </button>
                 <button id="btn-next" class="hidden whitespace-nowrap bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 text-lg">
                     Próximo verbo ➔
@@ -615,6 +615,18 @@
 
         // --- Core Logic ---
         function repeatQuestion() {
+            // Restarting a scored round after a mistake counts as a miss,
+            // so Repetir can't be used to dodge a streak reset.
+            if (!hasChecked && !isRepeat) {
+                const madeMistake = Object.values(fieldState).some(s => s.attempts > 0 || s.status === 'failed');
+                if (madeMistake) {
+                    streak = 0;
+                    streakDisplay.textContent = streak;
+                    missedQuestions.add(`${currentVerb}|${currentTense}`);
+                    updateReviewButton();
+                    saveProgress();
+                }
+            }
             repeatRequested = true;
             loadNewQuestion();
         }
@@ -742,7 +754,7 @@
             
             btnCheck.classList.remove('hidden');
             btnNext.classList.add('hidden');
-            btnRepeat.classList.add('hidden');
+            btnRepeat.classList.remove('hidden'); // available from the start of every round
             btnShowAnswers.disabled = false;
             btnShowAnswers.classList.remove('opacity-50', 'cursor-not-allowed');
             

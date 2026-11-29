@@ -2,7 +2,7 @@
   "name": "Mestre da Conjugação",
   "short_name": "Conjugação",
   "description": "Pratica a conjugação dos verbos em português europeu, em todos os tempos.",
-  "id": "./",
+  "id": "/mestre-da-conjugacao/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

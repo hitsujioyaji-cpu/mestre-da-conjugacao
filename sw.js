@@ -1,6 +1,6 @@
 // Service worker: makes the app work offline once it has been opened online.
 // Bump VERSION whenever you change index.html so installed copies pick up the update.
-const VERSION = 'v9';
+const VERSION = 'v10';
 const CACHE = `conjugation-master-${VERSION}`;
 
 const APP_SHELL = [
@@ -13,7 +13,10 @@ const APP_SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP_SHELL)));
+  // cache: 'reload' skips the browser's HTTP cache, so a new version never stores stale files
+  event.waitUntil(caches.open(CACHE).then((c) =>
+    c.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' })))
+  ));
   self.skipWaiting();
 });
 
@@ -39,6 +42,20 @@ self.addEventListener('fetch', (event) => {
           return res;
         })
         .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // App manifest: network first too, so the browser always sees the current app identity/name/icons.
+  if (new URL(req.url).pathname.endsWith('/manifest.webmanifest')) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put('./manifest.webmanifest', copy));
+          return res;
+        })
+        .catch(() => caches.match('./manifest.webmanifest'))
     );
     return;
   }
