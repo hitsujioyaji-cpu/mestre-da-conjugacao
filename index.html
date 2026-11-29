@@ -61,6 +61,7 @@
                 <button id="btn-review" class="hidden whitespace-nowrap text-sm bg-purple-100 text-purple-700 px-3 py-1 rounded-full font-bold hover:bg-purple-200 transition-colors">Rever erros (0)</button>
                 <span class="whitespace-nowrap text-gray-600 font-medium">Pontuação: <span id="score" class="text-blue-600 font-bold">0</span></span>
                 <span class="whitespace-nowrap text-gray-600 font-medium">Sequência: <span id="streak" class="text-green-500 font-bold">0</span></span>
+                <span class="whitespace-nowrap text-gray-600 font-medium" title="Verbo + tempo acertados à primeira em todas as pessoas. Já não voltam a aparecer.">Dominados: <span id="mastered" class="text-amber-600 font-bold">0</span>/<span id="mastered-total">0</span></span>
             </div>
         </div>
 
@@ -158,19 +159,26 @@
             <button id="btn-show-answers" class="text-gray-500 hover:text-gray-700 font-medium px-4 py-2 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-gray-300">
                 Mostrar respostas
             </button>
-            <button id="btn-check" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 text-lg">
-                Verificar respostas
-            </button>
-            <button id="btn-next" class="hidden bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 text-lg">
-                Próximo verbo ➔
-            </button>
+            <div class="flex flex-wrap justify-end gap-3">
+                <button id="btn-check" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 text-lg">
+                    Verificar respostas
+                </button>
+                <button id="btn-repeat" title="Fazer outra vez o mesmo verbo e tempo (não conta para a pontuação)" class="hidden whitespace-nowrap bg-white border-2 border-green-500 text-green-700 hover:bg-green-50 font-bold py-3 px-6 rounded-lg shadow-md transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 text-lg">
+                    ↻ Repetir
+                </button>
+                <button id="btn-next" class="hidden whitespace-nowrap bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 text-lg">
+                    Próximo verbo ➔
+                </button>
+            </div>
         </div>
         
-        <div id="feedback-message" class="mt-4 text-center font-medium h-6 text-lg"></div>
+        <div id="feedback-message" class="mt-4 text-center font-medium min-h-[1.75rem] text-lg"></div>
 
         <!-- Keyboard helper -->
         <div class="mt-8 text-center text-sm text-gray-400">
             Dica: carrega em <kbd class="bg-gray-100 border border-gray-200 rounded px-1 text-gray-600">Enter</kbd> ou <kbd class="bg-gray-100 border border-gray-200 rounded px-1 text-gray-600">Tab</kbd> depois de cada resposta para a verificar &mdash; tens 3 tentativas por campo.
+            <br>Verbos acertados à primeira em todas as pessoas ficam dominados e não voltam a aparecer.
+            <button id="btn-reset-mastered" type="button" class="underline text-gray-500 hover:text-gray-700">Recomeçar</button>
         </div>
     </div>
 
@@ -525,6 +533,8 @@
         let hasChecked = false;
         
         let missedQuestions = new Set();
+        let masteredQuestions = new Set(); // "verb|tense" answered perfectly first time: never picked again
+        let allMasteredShown = false;      // the "everything mastered" screen is showing
         let isReviewMode = false;
         
         const pronouns = ['eu', 'tu', 'ele', 'nos', 'vos', 'eles'];
@@ -535,6 +545,7 @@
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify({
                     score, streak, missed: Array.from(missedQuestions),
+                    mastered: Array.from(masteredQuestions),
                     tense: tenseSelector.value
                 }));
             } catch (e) { /* storage unavailable: progress just won't persist */ }
@@ -545,10 +556,12 @@
                 if (!saved) return;
                 score = saved.score || 0;
                 streak = saved.streak || 0;
-                missedQuestions = new Set((saved.missed || []).filter(k => {
+                const isValidKey = k => {
                     const [v, t] = k.split('|');
                     return verbData[v] && verbData[v][t];
-                }));
+                };
+                missedQuestions = new Set((saved.missed || []).filter(isValidKey));
+                masteredQuestions = new Set((saved.mastered || []).filter(isValidKey));
                 if (saved.tense && tenseSelector.querySelector(`option[value="${saved.tense}"]`)) {
                     tenseSelector.value = saved.tense;
                 }
@@ -564,11 +577,16 @@
         const inputs = Array.from(document.querySelectorAll('.conjugation-input'));
         const btnCheck = document.getElementById('btn-check');
         const btnNext = document.getElementById('btn-next');
+        const btnRepeat = document.getElementById('btn-repeat');
+        let repeatRequested = false; // set by the "Repetir" button
+        let isRepeat = false;        // current round is a repeat (practice only, not scored)
         const btnShowAnswers = document.getElementById('btn-show-answers');
         const btnReview = document.getElementById('btn-review');
         const feedbackMsg = document.getElementById('feedback-message');
         const scoreDisplay = document.getElementById('score');
         const streakDisplay = document.getElementById('streak');
+        const masteredDisplay = document.getElementById('mastered');
+        const btnResetMastered = document.getElementById('btn-reset-mastered');
 
         // --- Helper Functions ---
         function getRandomItem(array) {
@@ -596,10 +614,59 @@
         }
 
         // --- Core Logic ---
+        function repeatQuestion() {
+            repeatRequested = true;
+            loadNewQuestion();
+        }
+
+        function updateMasteredDisplay() {
+            masteredDisplay.textContent = masteredQuestions.size;
+        }
+
+        // Shown when every verb in the chosen tense (or in all tenses) is mastered
+        function showAllMastered(selectedTenseSetting) {
+            hasChecked = true;
+            isRepeat = false;
+            allMasteredShown = true;
+            fieldState = {};
+            const everything = selectedTenseSetting === 'random';
+            verbDisplay.textContent = '🎉';
+            meaningDisplay.textContent = everything
+                ? 'Dominaste todos os verbos em todos os tempos!'
+                : `Dominaste todos os verbos em ${tenseNames[selectedTenseSetting]}!`;
+            tenseDisplay.textContent = everything ? 'Tudo dominado' : tenseNames[selectedTenseSetting];
+            tenseDisplay.classList.remove('bg-purple-100', 'text-purple-800');
+            tenseDisplay.classList.add('bg-blue-100', 'text-blue-800');
+            inputs.forEach(input => {
+                input.value = '';
+                input.disabled = true;
+                input.classList.remove('input-error', 'input-success', 'input-disabled');
+                const hint = input.parentElement.querySelector('.correct-hint');
+                if (hint) hint.remove();
+            });
+            feedbackMsg.className = 'mt-4 text-center font-medium min-h-[1.75rem] text-lg text-green-600';
+            feedbackMsg.textContent = everything
+                ? 'Parabéns! Carrega em "Recomeçar" (em baixo) para praticar tudo outra vez.'
+                : 'Escolhe outro tempo, ou carrega em "Recomeçar" (em baixo) para praticar outra vez.';
+            btnCheck.classList.add('hidden');
+            btnNext.classList.add('hidden');
+            btnRepeat.classList.add('hidden');
+            btnShowAnswers.disabled = true;
+            btnShowAnswers.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+
         function loadNewQuestion() {
             hasChecked = false;
-            
-            if (isReviewMode && missedQuestions.size > 0) {
+            allMasteredShown = false;
+            isRepeat = repeatRequested;
+            repeatRequested = false;
+
+            if (isRepeat) {
+                // Same verb and tense again
+                tenseDisplay.textContent = tenseNames[currentTense] + " (Repetição)";
+                tenseDisplay.classList.remove('bg-blue-100', 'text-blue-800');
+                tenseDisplay.classList.add('bg-purple-100', 'text-purple-800');
+            } else if (isReviewMode && missedQuestions.size > 0) {
                 // Pick a random missed question
                 const missedArray = Array.from(missedQuestions);
                 const randomMissed = getRandomItem(missedArray);
@@ -611,18 +678,24 @@
                 tenseDisplay.classList.remove('bg-blue-100', 'text-blue-800');
                 tenseDisplay.classList.add('bg-purple-100', 'text-purple-800');
             } else {
-                // 1. Pick a Verb
-                const verbs = Object.keys(verbData);
-                currentVerb = getRandomItem(verbs);
-                
-                // 2. Determine Tense
+                // Pick a verb + tense that hasn't been mastered yet
                 const selectedTenseSetting = tenseSelector.value;
-                if (selectedTenseSetting === 'random') {
-                    currentTense = getRandomItem(tenses);
-                } else {
-                    currentTense = selectedTenseSetting;
+                const tensePool = selectedTenseSetting === 'random' ? tenses : [selectedTenseSetting];
+                let pool = [];
+                for (const v of Object.keys(verbData)) {
+                    for (const t of tensePool) {
+                        if (!masteredQuestions.has(`${v}|${t}`)) pool.push(`${v}|${t}`);
+                    }
                 }
-                
+                if (pool.length === 0) {
+                    showAllMastered(selectedTenseSetting);
+                    return;
+                }
+                // Don't show the same card twice in a row when there's a choice
+                const previous = `${currentVerb}|${currentTense}`;
+                if (pool.length > 1) pool = pool.filter(k => k !== previous);
+                [currentVerb, currentTense] = getRandomItem(pool).split('|');
+
                 tenseDisplay.textContent = tenseNames[currentTense];
                 tenseDisplay.classList.remove('bg-purple-100', 'text-purple-800');
                 tenseDisplay.classList.add('bg-blue-100', 'text-blue-800');
@@ -665,10 +738,11 @@
             });
             
             feedbackMsg.textContent = '';
-            feedbackMsg.className = 'mt-4 text-center font-medium h-6 text-lg';
+            feedbackMsg.className = 'mt-4 text-center font-medium min-h-[1.75rem] text-lg';
             
             btnCheck.classList.remove('hidden');
             btnNext.classList.add('hidden');
+            btnRepeat.classList.add('hidden');
             btnShowAnswers.disabled = false;
             btnShowAnswers.classList.remove('opacity-50', 'cursor-not-allowed');
             
@@ -771,8 +845,14 @@
             const firstTry = states.filter(s => s.status === 'correct' && s.attempts === 0).length;
             const questionKey = `${currentVerb}|${currentTense}`;
 
-            feedbackMsg.className = 'mt-4 text-center font-medium h-6 text-lg';
-            if (revealed) {
+            feedbackMsg.className = 'mt-4 text-center font-medium min-h-[1.75rem] text-lg';
+            if (isRepeat) {
+                // Practice round: score, streak and review list stay as they were
+                feedbackMsg.textContent = revealed
+                    ? 'Repetição: respostas reveladas.'
+                    : `Repetição: ${firstTry} de ${total} à primeira${firstTry === total ? ' — perfeito!' : '.'}`;
+                feedbackMsg.classList.add(firstTry === total && !revealed ? 'text-green-600' : 'text-purple-700');
+            } else if (revealed) {
                 streak = 0;
                 score += right;
                 missedQuestions.add(questionKey);
@@ -784,6 +864,8 @@
                 feedbackMsg.textContent = 'Perfeito! Excelente trabalho.';
                 feedbackMsg.classList.add('text-green-600');
                 missedQuestions.delete(questionKey);
+                masteredQuestions.add(questionKey); // perfect first time: retire this card
+                updateMasteredDisplay();
                 if (isReviewMode && missedQuestions.size === 0) {
                     isReviewMode = false;
                     feedbackMsg.textContent = 'Revisão concluída! Excelente.';
@@ -804,6 +886,7 @@
             inputs.forEach(i => i.disabled = true);
             btnCheck.classList.add('hidden');
             btnNext.classList.remove('hidden');
+            btnRepeat.classList.remove('hidden');
             btnShowAnswers.disabled = true;
             btnShowAnswers.classList.add('opacity-50', 'cursor-not-allowed');
             btnNext.focus();
@@ -826,7 +909,8 @@
 
         // --- Event Listeners ---
         btnCheck.addEventListener('click', checkAnswers);
-        btnNext.addEventListener('click', loadNewQuestion);
+        btnNext.addEventListener('click', () => loadNewQuestion());
+        btnRepeat.addEventListener('click', repeatQuestion);
         btnShowAnswers.addEventListener('click', showAnswers);
 
         btnReview.addEventListener('click', () => {
@@ -837,10 +921,20 @@
 
         tenseSelector.addEventListener('change', () => {
             saveProgress();
-            // Only reload if we haven't answered yet, otherwise wait for next turn
-            if (!hasChecked) {
+            // Only reload if we haven't answered yet (or the "all mastered" screen is up)
+            if (!hasChecked || allMasteredShown) {
                 loadNewQuestion();
             }
+        });
+
+        btnResetMastered.addEventListener('click', () => {
+            if (masteredQuestions.size === 0) return;
+            const ok = confirm(`Esquecer os ${masteredQuestions.size} verbos dominados? Voltam todos a aparecer. (A pontuação não muda.)`);
+            if (!ok) return;
+            masteredQuestions.clear();
+            updateMasteredDisplay();
+            saveProgress();
+            if (allMasteredShown) loadNewQuestion();
         });
 
         inputs.forEach(input => {
@@ -867,8 +961,10 @@
                 focusNextOpen(target);           // correct, failed or empty: move on
                 return;
             }
+            // A focused button (Repetir, Próximo verbo, ...) handles Enter itself as a click
+            if (target.tagName === 'BUTTON') return;
             if (e.key === 'Enter' && target !== tenseSelector) {
-                e.preventDefault(); // stops a focused button from also firing its click
+                e.preventDefault();
                 if (!hasChecked) checkAnswers();
                 else loadNewQuestion();
             }
@@ -879,6 +975,8 @@
             loadProgress();
             scoreDisplay.textContent = score;
             streakDisplay.textContent = streak;
+            document.getElementById('mastered-total').textContent = Object.keys(verbData).length * tenses.length;
+            updateMasteredDisplay();
             updateReviewButton();
             loadNewQuestion();
         };

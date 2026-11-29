@@ -1,6 +1,6 @@
 // Service worker: makes the app work offline once it has been opened online.
 // Bump VERSION whenever you change index.html so installed copies pick up the update.
-const VERSION = 'v7';
+const VERSION = 'v9';
 const CACHE = `conjugation-master-${VERSION}`;
 
 const APP_SHELL = [
